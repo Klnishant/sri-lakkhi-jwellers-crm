@@ -464,7 +464,12 @@ export function EstimateInvoice({ data }: { data: InvoiceData }) {
                             0.916
                           : (data.shopDetails?.goldRatePer10g ?? 0) / 10
                       )
-        : (data.shopDetails?.silverRatePerKg ?? 0) / 1000;
+        : (item?.purity === "18k"
+          ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.75
+          : item?.purity === "22k"
+          ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.916
+          : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000)
+        )
 
     metalValue += rate * item.weight;
     makingValue += item.makingCharge ?? 0;
@@ -589,7 +594,12 @@ export function EstimateInvoice({ data }: { data: InvoiceData }) {
                             0.916
                           : (data.shopDetails?.goldRatePer10g ?? 0) / 10
                       )
-                : (shop?.silverRatePerKg ?? 0) / 1000;
+                : (item?.purity === "18k"
+                  ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.75
+                  : item?.purity === "22k"
+                  ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.916
+                  : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000)
+                );
             const taxable = rate * item.weight + (item.makingCharge ?? 0) + ((item.makingCharge ?? 0) * (data?.shopDetails?.gstOnMakingCharge ?? 0)) / 100;
 
             return (

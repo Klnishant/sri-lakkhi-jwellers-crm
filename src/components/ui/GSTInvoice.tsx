@@ -204,7 +204,12 @@ export default function GSTInvoice({ data }: { data?: InvoiceData }) {
                             0.916
                           : (data.shopDetails?.goldRatePer10g ?? 0) / 10
                       )
-        : (data.shopDetails?.silverRatePerKg ?? 0) / 1000;
+        : (item?.purity === "18k"
+          ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.75
+          : item?.purity === "22k"
+            ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.916
+            : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000)
+        )
 
     metalValue += rate * item.weight;
     makingValue += item.makingCharge ?? 0;
@@ -493,7 +498,12 @@ export default function GSTInvoice({ data }: { data?: InvoiceData }) {
                           : (data.shopDetails?.goldRatePer10g ?? 0) / 10
                       ).toLocaleString("en-IN")
                     : (
-                        (data.shopDetails?.silverRatePerKg ?? 0) / 1000
+                        (item?.purity === "18k"
+                          ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.75
+                          : item?.purity === "22k"
+                            ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.916
+                            : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000)
+                        )
                       ).toLocaleString("en-IN")}
                 </TD>
                 <TD className="text-right">
@@ -509,7 +519,11 @@ export default function GSTInvoice({ data }: { data?: InvoiceData }) {
                               0.916
                             : (data.shopDetails?.goldRatePer10g ?? 0) / 10) *
                         item.weight
-                      : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) *
+                      : (item?.purity === "18k"
+                          ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.75
+                          : item?.purity === "22k"
+                            ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.916
+                            : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000)) *
                         item.weight)
                   ).toFixed(1)}
                   %)
@@ -525,7 +539,11 @@ export default function GSTInvoice({ data }: { data?: InvoiceData }) {
                               0.916
                             : (data.shopDetails?.goldRatePer10g ?? 0) / 10) *
                         item.weight
-                      : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) *
+                      : (item?.purity === "18k"
+                          ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.75
+                          : item?.purity === "22k"
+                            ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.916
+                            : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000)) *
                         item.weight) + (item.makingCharge ?? 0)
                   ).toLocaleString("en-IN")}
                 </TD>

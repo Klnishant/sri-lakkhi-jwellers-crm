@@ -23,7 +23,7 @@ export async function GET(req: Request) {
             { advanceAmount: { $gt: 0 } },
         ]
       };
-    const customers = await CustomerModel.find(query).sort({ dueAmount: 1 }).limit(5);
+    const customers = await CustomerModel.find(query).sort({ dueAmount: 1 });
 
     if (!customers) {
       return new Response(

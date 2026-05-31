@@ -4,7 +4,7 @@ import { useState } from "react";
 import { CircleUserRound, Lock, Eye, EyeOff, Mail } from "lucide-react";
 import { toast } from "../ui/use-toast";
 import axios, { AxiosError } from "axios";
-import router from "next/router";
+import { useRouter } from "next/navigation";
 
 type SignupForm = {
   name: string;
@@ -26,6 +26,8 @@ export default function SignupPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [errors, setErrors] = useState<FieldError>({});
   const [submitting, setSubmitting] = useState(false);
+
+  const router = useRouter();
 
   const set = (key: keyof SignupForm, val: string) => {
     setForm((prev) => ({ ...prev, [key]: val }));
@@ -59,22 +61,24 @@ export default function SignupPage() {
                 password: form.password,
             }
             const response = await axios.post(`/api/sign-up`,data);
+            const responseData = await response.data;
+            
 
-            if (response.data.success) {
+            if (responseData.success) {
                 toast({
                     title: 'sign-up successful',
-                    description: response.data.message,
+                    description: responseData.message,
                     variant: 'default',
                 });
                 router.replace('/sign-in');
             }
 
         } catch (error) {
-            
+            console.error('Sign-up failed:', error);
             const axiosError = error as any;
 
             let errorMessage = axiosError.response?.data.message;
-            ('there was a problem with your sign up please try again');
+            console.error('Sign-up failed:', errorMessage || error);
 
             toast(
                 {

@@ -20,7 +20,7 @@ export async function POST(req: Request) {
     if (!file || !bodyString) {
       return new Response(
         JSON.stringify({ success: false, message: "Missing required fields" }),
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -97,9 +97,21 @@ export async function POST(req: Request) {
       let metalPrice = 0;
 
       if (product.type === "Gold") {
-        metalPrice = (goldRatePer10g * product.weight) / 10;
+        metalPrice =
+          (product.purity === "18k"
+            ? goldRatePer10g * 0.75
+            : product.purity === "22k"
+              ? goldRatePer10g * (22 / 24)
+              : goldRatePer10g) *
+          (product.weight / 10);
       } else if (product.type === "Silver") {
-        metalPrice = (silverRatePerKg * product.weight) / 1000;
+        metalPrice =
+          (product.purity === "22k"
+            ? silverRatePerKg * (22 / 24)
+            : product.purity === "18k"
+              ? silverRatePerKg * 0.75
+              : silverRatePerKg) *
+          (product.weight / 1000);
       } else {
         metalPrice = product.price || 0;
       }
@@ -152,13 +164,37 @@ export async function POST(req: Request) {
       // =========================
       products.push({
         productId: product._id,
+
+        // Snapshot
         name: product.name,
-        quantity,
+        description: product.description,
+
+        weight: product.weight,
+        price: product.price,
+
+        stock: product.stock,
+
+        type: product.type,
+        purity: product.purity,
+
+        makingCharge,
+
+        huid: product.huid,
+
+        isHUID: product.isHUID,
 
         hsn: product.hsn,
 
+        supplier: product.supplier,
+
+        stockQuantity: product.stockQuantity,
+
+        stockValue: product.stockValue,
+
+        // Invoice Fields
+        quantity,
+
         metalPrice,
-        makingCharge,
 
         metalValue,
         makingValue,
@@ -177,7 +213,6 @@ export async function POST(req: Request) {
         totalTaxable,
         totalGST,
       });
-
       // =========================
       // 🔹 TOTALS
       // =========================
@@ -196,8 +231,7 @@ export async function POST(req: Request) {
     // =========================
     // 🔹 FINAL AMOUNT
     // =========================
-    const totalAmount =
-      totalTaxableValue + totalCGST + totalSGST + totalIGST;
+    const totalAmount = totalTaxableValue + totalCGST + totalSGST + totalIGST;
 
     const totalPayableAmmount = totalAmount - discount;
 
@@ -233,7 +267,7 @@ export async function POST(req: Request) {
       discount,
 
       sellerGSTIN,
-      placeOfSupply : placeOfSupply ?? "10",
+      placeOfSupply: placeOfSupply ?? "10",
       isInterState,
 
       invoiceNumber,
@@ -242,13 +276,36 @@ export async function POST(req: Request) {
       status: "Completed",
     });
 
+    if (!order) {
+      return new Response(
+        JSON.stringify({ success: false, message: "Failed to create order" }),
+        { status: 500 },
+      );
+    }
+
+    // decrease products stock quantity
+
+    const operations = products.map((p) => ({
+      updateOne: {
+        filter: { _id: p.productId },
+        update: {
+          $inc: {
+            stock: -p.quantity,
+            stockQuantity: -p.quantity,
+            stockValue: -p.metalValue,
+          },
+        },
+      },
+    }));
+
+    await Product.bulkWrite(operations);
     return new Response(
       JSON.stringify({
         success: true,
         data: order,
         pdf: pdfUrl?.secure_url,
       }),
-      { status: 201 }
+      { status: 201 },
     );
   } catch (error: any) {
     return new Response(
@@ -257,7 +314,7 @@ export async function POST(req: Request) {
         message: "Failed to create bill",
         error: error.message,
       }),
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

@@ -9,38 +9,56 @@ export interface IOrder extends Document {
   // 🔥 PRODUCTS (GST SPLIT)
   // =========================
   products: {
-    productId: Types.ObjectId;
+  productId: Types.ObjectId;
 
-    // 🔹 BASIC
-    name: string;
-    quantity: number;
+  // Product Snapshot
+  name: string;
+  description?: string;
 
-    // 🔹 SNAPSHOT
-    hsn: number;
-    metalPrice: number;
-    makingCharge: number;
+  weight: number;
+  price: number;
 
-    metalValue: number;
-    makingValue: number;
+  stock?: number;
 
-    // 🔥 GST RATES
-    gstRateMetal: number;   // 3%
-    gstRateMaking: number;  // 5%
+  type: "Gold" | "Silver" | "Other";
 
-    // 🔥 GST SPLIT
-    cgstMetal: number;
-    sgstMetal: number;
-    igstMetal: number;
+  purity: "18k" | "22k" | "24k" | "Other";
 
-    cgstMaking: number;
-    sgstMaking: number;
-    igstMaking: number;
+  makingCharge: number;
 
-    // 🔥 TOTALS
-    totalTaxable: number;
-    totalGST: number;
-  }[];
+  huid?: string;
 
+  isHUID?: boolean;
+
+  hsn: number;
+
+  supplier?: Types.ObjectId;
+
+  stockQuantity?: number;
+  stockValue?: number;
+
+  // Invoice Specific
+  quantity: number;
+
+  metalPrice: number;
+
+  metalValue: number;
+  makingValue: number;
+
+  gstRateMetal: number;
+  gstRateMaking: number;
+
+  cgstMetal: number;
+  sgstMetal: number;
+  igstMetal: number;
+
+  cgstMaking: number;
+  sgstMaking: number;
+  igstMaking: number;
+
+  totalTaxable: number;
+  totalGST: number;
+}[];
   // =========================
   // 🔹 OLD FIELDS (BACKWARD)
   // =========================
@@ -101,40 +119,76 @@ export interface IOrder extends Document {
 
 const OrderSchema = new Schema<IOrder>(
   {
-    customerId: { type: Schema.Types.ObjectId, ref: "User" },
+    customerId: { type: Schema.Types.ObjectId, ref: "Customer" },
 
     // =========================
     // 🔥 PRODUCTS
     // =========================
-    products: [
-      {
-        productId: { type: Schema.Types.ObjectId },
+   products: [
+  {
+    productId: {
+      type: Schema.Types.ObjectId,
+      ref: "Product",
+    },
 
-        name: String,
-        quantity: Number,
+    // Product Snapshot
+    name: String,
+    description: String,
 
-        hsn: Number,
-        metalPrice: Number,
-        makingCharge: Number,
+    weight: Number,
+    price: Number,
 
-        metalValue: Number,
-        makingValue: Number,
+    stock: Number,
 
-        gstRateMetal: Number,
-        gstRateMaking: Number,
+    type: {
+      type: String,
+      enum: ["Gold", "Silver", "Other"],
+    },
 
-        cgstMetal: Number,
-        sgstMetal: Number,
-        igstMetal: Number,
+    purity: {
+      type: String,
+      enum: ["18k", "22k", "24k", "Other"],
+    },
 
-        cgstMaking: Number,
-        sgstMaking: Number,
-        igstMaking: Number,
+    makingCharge: Number,
 
-        totalTaxable: Number,
-        totalGST: Number,
-      },
-    ],
+    huid: String,
+
+    isHUID: Boolean,
+
+    hsn: Number,
+
+    supplier: {
+      type: Schema.Types.ObjectId,
+      ref: "Supplier",
+    },
+
+    stockQuantity: Number,
+    stockValue: Number,
+
+    // Invoice Snapshot
+    quantity: Number,
+
+    metalPrice: Number,
+
+    metalValue: Number,
+    makingValue: Number,
+
+    gstRateMetal: Number,
+    gstRateMaking: Number,
+
+    cgstMetal: Number,
+    sgstMetal: Number,
+    igstMetal: Number,
+
+    cgstMaking: Number,
+    sgstMaking: Number,
+    igstMaking: Number,
+
+    totalTaxable: Number,
+    totalGST: Number,
+  },
+],
 
     // =========================
     // 🔹 OLD FIELDS
@@ -204,6 +258,18 @@ const OrderSchema = new Schema<IOrder>(
   },
   { timestamps: true }
 );
+
+OrderSchema.index({
+  invoiceNumber: 1,
+});
+
+OrderSchema.index({
+  customerId: 1,
+});
+
+OrderSchema.index({
+  createdAt: -1,
+});
 
 export default mongoose.models.Order ||
   mongoose.model<IOrder>("Order", OrderSchema);

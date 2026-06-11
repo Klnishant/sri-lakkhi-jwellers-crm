@@ -1,6 +1,13 @@
 "use client";
 
-import { use, useDeferredValue, useEffect, useRef, useState } from "react";
+import {
+  use,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Trash2,
   Plus,
@@ -32,6 +39,7 @@ import { EstimateInvoice } from "@/src/components/ui/EstimateInvoice";
 import { useRouter } from "next/navigation";
 import { User } from "next-auth";
 import { useSession } from "next-auth/react";
+import debounce from "lodash/debounce";
 
 // ── Types ──────────────────────────────────────────────
 type LineItem = {
@@ -61,6 +69,7 @@ export interface InvoiceData {
   oldItems?: IProduct[];
   shopDetails?: ISHOP | null;
   discount?: number;
+  documentType?: string;
 }
 
 // ── Helpers ────────────────────────────────────────────
@@ -140,6 +149,18 @@ function BillingMainSection() {
   const [shopDetails, setShopDetails] = useState<ISHOP | null>(null);
   const [finalizing, setFinalizing] = useState(false);
   const [discount, setDiscount] = useState(0);
+  const [documentType, setDocumentType] = useState<
+    "invoice" | "credit_note" | "debit_note"
+  >("invoice");
+
+  const [referenceInvoice, setReferenceInvoice] = useState<any>(null);
+
+  const [adjustmentReason, setAdjustmentReason] = useState<
+    "return" | "price_increase" | "price_decrease" | "gst_correction"
+  >("return");
+  const [invoiceSearch, setInvoiceSearch] = useState("");
+  const [invoiceResults, setInvoiceResults] = useState<any[]>([]);
+  const [showInvoiceDropdown, setShowInvoiceDropdown] = useState(false);
 
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -161,6 +182,7 @@ function BillingMainSection() {
   ]);
 
   const [user, setUser] = useState<User | null>(null);
+  const [invoiceNo, setInvoiceNo] = useState("");
 
   const router = useRouter();
 
@@ -216,7 +238,6 @@ function BillingMainSection() {
     month: "short",
     year: "numeric",
   });
-  const invoiceNo = `${new Date().getUTCFullYear()}/${new Date().getMonth() + 1}/${new Date().getDate()}/${new Date().getTime()}`;
 
   const updateMakingCharge = (id: string, value: number) => {
     setSelectedItems((prev) =>
@@ -287,6 +308,35 @@ function BillingMainSection() {
     setOpenCreateModal(false);
   };
 
+  const generateInvoiceNumber = (type: string) => {
+  const now = new Date();
+
+  const timestamp = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("");
+
+  const time = [
+    String(now.getHours()).padStart(2, "0"),
+    String(now.getMinutes()).padStart(2, "0"),
+    String(now.getSeconds()).padStart(2, "0"),
+  ].join("");
+
+  const prefix =
+    type === "credit_note"
+      ? "CN"
+      : type === "debit_note"
+      ? "DN"
+      : "INV";
+
+  return `${prefix}/${timestamp}/${time}`;
+};
+
+useEffect(() => {
+  setInvoiceNo(generateInvoiceNumber(documentType));
+}, [documentType]);
+
   useEffect(() => {
     setData({
       invoiceNo: invoiceNo,
@@ -296,8 +346,10 @@ function BillingMainSection() {
       oldItems: oldProducts,
       shopDetails: shopDetails,
       discount: discount,
+      documentType: documentType,
     });
-  }, [client, selectedItems, oldProducts, shopDetails]);
+  }, [client, selectedItems, oldProducts, shopDetails, documentType, referenceInvoice]);
+
 
   const deferredData = useDeferredValue(data);
 
@@ -338,85 +390,232 @@ function BillingMainSection() {
     }
   };
 
-  const handleFinalize = async () => {
-    if (!data) return;
+  const searchInvoices = useMemo(
+    () =>
+      debounce(async (value: string) => {
+        if (!value.trim()) {
+          setInvoiceResults([]);
+          return;
+        }
 
-    setFinalizing(true);
+        const res = await axios.get(`/api/invoices/search?q=${value}`);
 
-    try {
-      // 🔹 Generate PDF
-      const pdfBlob = await generatePDFBlob(data);
+        console.log("res: ", res);
 
-      // 🔹 Convert selected items → API format
-      const formattedItems = selectedItems.map((item) => ({
-        productId: item._id,
-        quantity: 1, // currently 1 per selection
-        makingCharge: item.makingCharge || 0,
-      }));
+        setInvoiceResults(res.data.data || []);
+      }, 300),
+    [],
+  );
 
-      const placeOfSupply = shopDetails?.gstin?.slice(0, 2);
+const handleFinalize = async () => {
+  if (!data) return;
 
-      // 🔹 Build request body (CLEAN + GST READY)
+  setFinalizing(true);
+
+  try {
+    const pdfBlob = await generatePDFBlob(data);
+
+    const placeOfSupply =
+      shopDetails?.gstin?.slice(0, 2) || "10";
+
+    // =========================
+    // INVOICE
+    // =========================
+    if (documentType === "invoice") {
+      const formattedItems = selectedItems.map(
+        (item) => ({
+          productId: item._id,
+          quantity: 1,
+          makingCharge:
+            item.makingCharge || 0,
+        })
+      );
+
       const body = {
         customerDetails: client,
 
         items: formattedItems,
 
-        olditems: oldProducts,
+        oldProducts,
 
         billingDetails: {
           invoiceNumber: invoiceNo,
-          invoiceDate: invoiceDate,
+          invoiceDate,
 
-          sellerGSTIN: shopDetails?.gstin,
-          placeOfSupply: placeOfSupply || "10",
-          isInterState: false, // you can make dynamic later
-          goldRatePer10g: shopDetails?.goldRatePer10g,
-          silverRatePerKg: shopDetails?.silverRatePerKg,
-          metalGSTRate: shopDetails?.gstOnMetal,
-          makingGSTRate: shopDetails?.gstOnMakingCharge,
+          sellerGSTIN:
+            shopDetails?.gstin,
+
+          placeOfSupply,
+
+          isInterState: false,
+
+          goldRatePer10g:
+            shopDetails?.goldRatePer10g,
+
+          silverRatePerKg:
+            shopDetails?.silverRatePerKg,
+
+          metalGSTRate:
+            shopDetails?.gstOnMetal,
+
+          makingGSTRate:
+            shopDetails?.gstOnMakingCharge,
 
           grossWeight,
+
           customDuty: 0,
-          discount: 0,
+
+          discount,
         },
       };
 
-      // 🔹 FormData
       const formData = new FormData();
 
       formData.append(
         "file",
-        new File([pdfBlob], "invoice.pdf", {
-          type: "application/pdf",
-        }),
+        new File(
+          [pdfBlob],
+          `${invoiceNo}.pdf`,
+          {
+            type: "application/pdf",
+          }
+        )
       );
 
-      formData.append("body", JSON.stringify(body));
+      formData.append(
+        "body",
+        JSON.stringify(body)
+      );
 
-      // 🔹 API Call
-      const res = await axios.post("/api/create-bill", formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      });
+      const res = await axios.post(
+        "/api/create-bill",
+        formData,
+        {
+          headers: {
+            "Content-Type":
+              "multipart/form-data",
+          },
+        }
+      );
 
       if (res.data.success) {
         const url = res.data.pdf;
 
         const newTab = window.open();
+
         if (newTab) {
           newTab.document.write(`
-          <iframe src="${url}" style="width:100%;height:100%"></iframe>
-        `);
+            <iframe
+              src="${url}"
+              style="width:100%;height:100%;border:none"
+            />
+          `);
         }
       }
-    } catch (error: any) {
-      console.error("Error finalizing bill:", error.message);
-    } finally {
-      setFinalizing(false);
     }
-  };
+
+    // =========================
+    // CREDIT / DEBIT NOTE
+    // =========================
+    else {
+      if (!referenceInvoice) {
+        throw new Error(
+          "Reference invoice is required"
+        );
+      }
+
+      const formData = new FormData();
+
+      formData.append(
+        "file",
+        new File(
+          [pdfBlob],
+          `${invoiceNo}.pdf`,
+          {
+            type: "application/pdf",
+          }
+        )
+      );
+
+      const body = {
+        orderId:
+          referenceInvoice._id,
+
+        noteNumber: invoiceNo,
+
+        type: documentType,
+
+        reason: adjustmentReason,
+
+        reasonDescription: "",
+
+        settlementMode:
+          "pending",
+
+        products: selectedItems.map(
+          (item: any) => ({
+            productId:
+              item.productId,
+
+            quantity:
+              item.adjustmentQuantity ||
+              1,
+
+            adjustedMetalPrice:
+              item.adjustedMetalPrice,
+
+            adjustedMakingCharge:
+              item.adjustedMakingCharge,
+          })
+        ),
+      };
+
+      formData.append(
+        "body",
+        JSON.stringify(body)
+      );
+
+      const res = await axios.post(
+        "/api/create-adjustment",
+        formData,
+        {
+          headers: {
+            "Content-Type":
+              "multipart/form-data",
+          },
+        }
+      );
+
+      if (res.data.success) {
+        const url =
+          res.data.pdf ||
+          res.data.noteUrl;
+
+        const newTab = window.open();
+
+        if (newTab && url) {
+          newTab.document.write(`
+            <iframe
+              src="${url}"
+              style="width:100%;height:100%;border:none"
+            />
+          `);
+        }
+      }
+    }
+  } catch (error: any) {
+    console.error(error);
+
+    alert(
+      error?.response?.data?.message ||
+        error?.message ||
+        "Something went wrong"
+    );
+  } finally {
+    setFinalizing(false);
+  }
+};
+
 
   const handleEstimatePrint = async () => {
     if (!data) return;
@@ -431,6 +630,45 @@ function BillingMainSection() {
     `);
     }
   };
+
+  function setCustomer(customer: any) {
+    throw new Error("Function not implemented.");
+  }
+
+  // function setCustomerDetails(arg0: {
+  //   name: any;
+  //   phone: any;
+  //   email: any;
+  //   address: any;
+  //   gstin: any;
+  // }) {
+  //   throw new Error("Function not implemented.");
+  // }
+
+  const addProductForAdjustment = (
+  product: IPRODUCTS
+) => {
+  console.log("Adding:", product);
+
+  setSelectedItems((prev) => {
+    console.log("Prev:", prev);
+
+    const exists = prev.some(
+      (p) => p._id === product._id
+    );
+
+    if (exists) {
+      console.log("Already exists");
+      return prev;
+    }
+
+    const updated = [...prev, product];
+
+    console.log("Updated:", updated);
+
+    return updated;
+  });
+};
 
   return (
     <div className="min-h-screen bg-[#FFF8F7] px-6 md:px-12 lg:px-16 pt-12 pb-20 flex flex-col lg:flex-row gap-10">
@@ -448,7 +686,11 @@ function BillingMainSection() {
               fontWeight: 700,
             }}
           >
-            Create New Invoice
+            {documentType === "invoice"
+              ? "Create New Invoice"
+              : documentType === "credit_note"
+                ? "Create Credit Note"
+                : "Create Debit Note"}
           </h1>
           <p
             className="text-[#9E8A7E] leading-[1.6]"
@@ -537,10 +779,241 @@ function BillingMainSection() {
           </div>
         </div>
 
+        <div>
+          <p
+            className="text-[#8B6914] tracking-[0.15em] uppercase mb-4"
+            style={{
+              fontFamily: "'Georgia', serif",
+              fontSize: "11px",
+              fontWeight: 600,
+            }}
+          >
+            Document Type
+          </p>
+
+          <select
+            value={documentType}
+            onChange={(e) => {
+              setDocumentType(
+                e.target.value as "invoice" | "credit_note" | "debit_note",
+              )
+              setInvoiceNo(generateInvoiceNumber(e.target.value));
+            }
+            }
+            className="w-full bg-transparent border-b border-[#3D2B1F]/30 pb-2 text-[#3D2B1F] focus:outline-none"
+          >
+            <option value="invoice">Tax Invoice</option>
+
+            <option value="credit_note">Credit Note</option>
+
+            <option value="debit_note">Debit Note</option>
+          </select>
+        </div>
+
+        {documentType !== "invoice" && (
+          <div className="mt-6 relative">
+            <label
+              className="block mb-2 text-[#9E8A7E] tracking-[0.08em] uppercase"
+              style={{
+                fontFamily: "'Georgia', serif",
+                fontSize: "10px",
+                fontWeight: 600,
+              }}
+            >
+              Reference Invoice
+            </label>
+
+            <input
+              type="text"
+              placeholder="Search Invoice Number"
+              value={
+                referenceInvoice
+                  ? referenceInvoice.invoiceNumber
+                  : invoiceSearch
+              }
+              onChange={(e) => {
+                setReferenceInvoice(null);
+
+                setInvoiceSearch(e.target.value);
+
+                setShowInvoiceDropdown(true);
+
+                searchInvoices(e.target.value);
+              }}
+              className="w-full bg-transparent border-b border-[#3D2B1F]/30 pb-2 text-[#3D2B1F] placeholder:text-[#9E8A7E]/70 focus:outline-none"
+            />
+
+            {showInvoiceDropdown && invoiceResults.length > 0 && (
+              <div className="absolute z-50 mt-2 w-full bg-[#FFFDF8] border border-[#D8CBB8] rounded-lg shadow-lg max-h-72 overflow-y-auto">
+                {invoiceResults.map((invoice) => (
+                  <button
+                    key={invoice._id}
+                    type="button"
+                    onClick={() => {
+                      setReferenceInvoice(invoice);
+
+                      setInvoiceSearch(invoice.invoiceNumber);
+
+                      setShowInvoiceDropdown(false);
+
+                      // Autofill Customer
+                      setClient({
+                        name: invoice.customer?.name || "",
+                        phone: invoice.customer?.phone || "",
+                        adress: invoice.customer?.adress || "",
+                        dob: invoice.customer?.dob || undefined,
+                        anniversary: invoice.customer?.anniversary || undefined,
+                      } as ICustomer);
+
+                      // Reset adjustment products
+                      setSelectedItems([]); // for now just 1 product, can make dynamic later
+                    }}
+                    className="w-full text-left px-4 py-3 hover:bg-[#F8F1E7] transition border-b border-[#EFE4D5] last:border-0"
+                  >
+                    <div className="font-medium text-[#3D2B1F]">
+                      {invoice.invoiceNumber}
+                    </div>
+
+                    <div className="text-sm text-[#8A7867]">
+                      {invoice.customer?.name}
+                    </div>
+
+                    <div className="text-xs text-[#A69380]">
+                      {invoice.customer?.phone}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {
+  referenceInvoice && (
+    <div className="mt-4 rounded-xl border border-[#D8CBB8] bg-[#FCF8F1] p-4">
+      <div className="flex justify-between items-center">
+        <div>
+          <p className="font-medium text-[#3D2B1F]">
+            {referenceInvoice.invoiceNumber}
+          </p>
+
+          <p className="text-sm text-[#8A7867]">
+            {referenceInvoice.customer?.name}
+          </p>
+
+          <p className="text-xs text-[#A69380]">
+            {referenceInvoice.customer?.phone}
+          </p>
+        </div>
+
+        <div className="text-right">
+          <p className="text-xs text-[#A69380]">
+            Invoice Amount
+          </p>
+
+          <p className="font-semibold text-[#3D2B1F]">
+            ₹
+            {referenceInvoice.totalPayableAmmount?.toLocaleString()}
+          </p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+          </div>
+        )}
+
+{
+  referenceInvoice &&
+  documentType !== "invoice" && (
+    <div className="mt-8">
+      <h3
+        className="mb-4 text-[#8B6914]"
+        style={{
+          fontFamily: "'Georgia', serif",
+          fontSize: "12px",
+          letterSpacing: "0.15em",
+        }}
+      >
+        ORIGINAL INVOICE PRODUCTS
+      </h3>
+
+      <div className="space-y-3">
+        {referenceInvoice.products.map(
+          (product: any) => (
+            <div
+              key={product.productId}
+              className="rounded-xl border border-[#E7DCCB] p-4 bg-[#FFFDF8]"
+            >
+              <div className="flex justify-between items-center">
+                <div>
+                  <p className="font-medium text-[#3D2B1F]">
+                    {product.name}
+                  </p>
+
+                  <p className="text-xs text-[#8A7867]">
+                    Sold Qty: {product.quantity}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    addProductForAdjustment(
+                      product
+                    )
+                  }
+                  className="px-4 py-2 rounded-lg border border-[#8B6914] text-[#8B6914] hover:bg-[#8B6914] hover:text-white transition"
+                >
+                  Select
+                </button>
+              </div>
+            </div>
+          )
+        )}
+      </div>
+    </div>
+  )
+}
+
+
+        {documentType !== "invoice" && (
+          <div className="mt-4">
+            <label
+              className="text-[#9E8A7E] tracking-[0.08em] uppercase"
+              style={{
+                fontFamily: "'Georgia', serif",
+                fontSize: "10px",
+                fontWeight: 600,
+              }}
+            >
+              Adjustment Reason
+            </label>
+
+            <select
+              value={adjustmentReason}
+              onChange={(e) => setAdjustmentReason(e.target.value as any)}
+              className="w-full mt-2 bg-transparent border-b text-[#3D2B1F] border-[#3D2B1F]/30 pb-2"
+            >
+              <option className={`${documentType != "credit_note" ? "hidden" : "block"
+              }`} value="return">Product Return</option>
+
+              <option className={`${documentType != "credit_note" ? "hidden" : "block"
+              }`} value="price_decrease">Price Decrease</option>
+
+              <option className={`${documentType === "credit_note" ? "hidden" : "block"
+              }`} value="price_increase">Price Increase</option>
+
+              <option value="gst_correction">GST Correction</option>
+            </select>
+          </div>
+        )}
+
         {/* Inventory Selection */}
         <div>
           {/* HEADER */}
-          <div className="flex items-center justify-between mb-4">
+          {
+            documentType === 'invoice' && (
+              <div className="flex items-center justify-between mb-4">
             <p
               className="text-[#8B6914] tracking-[0.15em] uppercase"
               style={{
@@ -565,6 +1038,8 @@ function BillingMainSection() {
               Add New Item
             </button>
           </div>
+            )
+          }
 
           {/* 🔽 DROPDOWN */}
           {open && (
@@ -705,30 +1180,38 @@ function BillingMainSection() {
                                 0.916
                               : (shopDetails?.goldRatePer10g ?? 0) / 10) *
                             item.weight
-                        : ((shopDetails?.silverRatePerKg ?? 0) * item.weight) /
-                            1000,
+                        : item?.type === "Silver"
+                          ? (item?.purity === "18k"
+                              ? ((shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.75
+                              : item?.purity === "22k"
+                              ? ((shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.916
+                              : (shopDetails?.silverRatePerKg ?? 0) / 1000) *
+                            item.weight
+                          : item.price,
                     )}
                   </span>
 
                   {/* Making Charge (editable, inline, theme-safe) */}
                   <div>
-                    <label htmlFor="making charge" className="text-[#9E8A7E]">Making Charge:</label>
+                    <label htmlFor="making charge" className="text-[#9E8A7E]">
+                      Making Charge:
+                    </label>
                     <input
-                    type="number"
-                    value={item.makingCharge ?? ""}
-                    onChange={(e) =>
-                      updateMakingCharge(
-                        item._id.toString(),
-                        Number(e.target.value),
-                      )
-                    }
-                    className="bg-transparent border-none outline-none text-center"
-                    style={{
-                      fontFamily: "'Georgia', serif",
-                      color: "#9E8A7E", // same muted tone already used
-                      width: "90px",
-                    }}
-                  />
+                      type="number"
+                      value={item.makingCharge ?? ""}
+                      onChange={(e) =>
+                        updateMakingCharge(
+                          item._id.toString(),
+                          Number(e.target.value),
+                        )
+                      }
+                      className="bg-transparent border-none outline-none text-center"
+                      style={{
+                        fontFamily: "'Georgia', serif",
+                        color: "#9E8A7E", // same muted tone already used
+                        width: "90px",
+                      }}
+                    />
                   </div>
 
                   <button
@@ -748,7 +1231,10 @@ function BillingMainSection() {
               </div>
             ))}
           </div>
-          <div className="flex items-center justify-between mb-4">
+          {
+            documentType === 'invoice' && (
+              <div>
+                <div className="flex items-center justify-between mb-4">
             <p
               className="text-[#8B6914] tracking-[0.15em] uppercase"
               style={{
@@ -759,8 +1245,23 @@ function BillingMainSection() {
             >
               OLD PRODUCTS
             </p>
+             <div className="flex justify-end mt-2">
+            <button
+              onClick={() => setOpenOldProduct(!open)}
+              className="flex items-center gap-1 text-[#3C000D] hover:text-[#C9A84C] transition-colors duration-200"
+              style={{
+                fontFamily: "'Georgia', serif",
+                fontSize: "12px",
+                fontWeight: 600,
+              }}
+            >
+              <Plus size={13} strokeWidth={2.5} />
+              Add old Item
+            </button>
           </div>
-          <div className="flex flex-col gap-3">
+          </div>
+
+           <div className="flex flex-col gap-3">
             {oldProducts?.map((item: IProduct, idx) => (
               <div
                 key={item?._id?.toString() ?? idx}
@@ -812,55 +1313,44 @@ function BillingMainSection() {
               </div>
             ))}
           </div>
-          <div className="flex justify-end mt-2">
-            <button
-              onClick={() => setOpenOldProduct(!open)}
-              className="flex items-center gap-1 text-[#3C000D] hover:text-[#C9A84C] transition-colors duration-200"
-              style={{
-                fontFamily: "'Georgia', serif",
-                fontSize: "12px",
-                fontWeight: 600,
-              }}
-            >
-              <Plus size={13} strokeWidth={2.5} />
-              Add old Item
-            </button>
-          </div>
+              </div>
+            )
+          }
         </div>
 
         <div className="flex flex-col justify-between mb-4">
-            <p
-              className="text-[#8B6914] tracking-[0.15em] uppercase"
-              style={{
-                fontFamily: "'Georgia', serif",
-                fontSize: "11px",
-                fontWeight: 600,
+          <p
+            className="text-[#8B6914] tracking-[0.15em] uppercase"
+            style={{
+              fontFamily: "'Georgia', serif",
+              fontSize: "11px",
+              fontWeight: 600,
+            }}
+          >
+            Discounts Section
+          </p>
+          <div className="flex mt-3 gap-3 w-30">
+            <FormInput
+              label="Discounts In %"
+              placeholder="10%"
+              type="number"
+              value={discount.toString() || ""}
+              onChange={(v) => {
+                setDiscount(
+                  Number(v) > 100 ? 100 : Number(v) < 0 ? 0 : Number(v),
+                );
+                setData((prev) => {
+                  return {
+                    ...prev,
+                    discount:
+                      Number(v) > 100 ? 100 : Number(v) < 0 ? 0 : Number(v),
+                  } as InvoiceData;
+                });
               }}
-            >
-              Discounts Section
-            </p>
-           <div className="flex mt-3 gap-3 w-30">
-             <FormInput
-                label="Discounts In %"
-                placeholder="10%"
-                type="number"
-                value={discount.toString() || ''}
-                onChange={(v) => {
-                  setDiscount(
-                    Number(v) > 100 ? 100 : Number(v) < 0 ? 0 : Number(v),
-                  );
-                  setData((prev) => {
-                    return {
-                      ...prev,
-                      discount: Number(v) > 100 ? 100 : Number(v) < 0 ? 0 : Number(v),
-                    } as InvoiceData;
-                  })
-                }
-                }
-                className="flex-1"
-              />
-           </div>
+              className="flex-1"
+            />
           </div>
+        </div>
 
         {/* Action Buttons */}
         <div className="flex gap-3 mt-2">

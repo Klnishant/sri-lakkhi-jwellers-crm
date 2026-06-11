@@ -171,6 +171,17 @@ export default function GSTInvoice({ data }: { data?: InvoiceData }) {
   const printRef = useRef<HTMLDivElement>(null);
   const [shopDetails, setShopDetails] = useState<ISHOP | null>(null);
 
+  const title =
+  data?.documentType === "invoice"
+    ? "TAX INVOICE"
+    : data?.documentType ===
+        "credit_note"
+      ? "CREDIT NOTE"
+      : "DEBIT NOTE";
+
+      console.log("Document type: ",data?.documentType);
+      
+
   useEffect(() => {
     const fetchShop = async () => {
       try {
@@ -204,12 +215,12 @@ export default function GSTInvoice({ data }: { data?: InvoiceData }) {
                             0.916
                           : (data.shopDetails?.goldRatePer10g ?? 0) / 10
                       )
-        : (item?.purity === "18k"
+        : item?.type === "Silver" ? (item?.purity === "18k"
           ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.75
           : item?.purity === "22k"
             ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.916
             : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000)
-        )
+        ) : (item.price || 0) / item.weight;
 
     metalValue += rate * item.weight;
     makingValue += item.makingCharge ?? 0;
@@ -237,7 +248,7 @@ export default function GSTInvoice({ data }: { data?: InvoiceData }) {
   const invoiceValue = subTotal - totalDiscount + totalTax;
 
   const grandTotal =
-    invoiceValue - (data.oldItems?.reduce((s, i) => s + i.price, 0) ?? 0);
+    invoiceValue - (data?.oldItems?.reduce((s, i) => s + i.price, 0) ?? 0);
   const handlePrint = () => window.print();
 
   const LogoUri =
@@ -288,6 +299,7 @@ export default function GSTInvoice({ data }: { data?: InvoiceData }) {
             </div>
             <div>
               <p
+                className="whitespace-nowrap"
                 style={{
                   fontFamily: "'Georgia', serif",
                   fontSize: "30px",
@@ -344,7 +356,7 @@ export default function GSTInvoice({ data }: { data?: InvoiceData }) {
                 letterSpacing: "0.06em",
               }}
             >
-              TAX INVOICE
+             {title || "INVOICE"}
             </p>
             <p
               style={{
@@ -497,14 +509,15 @@ export default function GSTInvoice({ data }: { data?: InvoiceData }) {
                             0.916
                           : (data.shopDetails?.goldRatePer10g ?? 0) / 10
                       ).toLocaleString("en-IN")
-                    : (
+                    : item.type === "Silver" ? (
                         (item?.purity === "18k"
                           ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.75
                           : item?.purity === "22k"
                             ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.916
                             : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000)
                         )
-                      ).toLocaleString("en-IN")}
+                      ).toLocaleString("en-IN")
+                    : ((item.price ?? 0) / item.weight).toLocaleString("en-IN")}
                 </TD>
                 <TD className="text-right">
                   {item?.makingCharge?.toLocaleString("en-IN")} (
@@ -519,12 +532,13 @@ export default function GSTInvoice({ data }: { data?: InvoiceData }) {
                               0.916
                             : (data.shopDetails?.goldRatePer10g ?? 0) / 10) *
                         item.weight
-                      : (item?.purity === "18k"
+                      : item.type === "Silver" ? (item?.purity === "18k"
                           ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.75
                           : item?.purity === "22k"
                             ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.916
                             : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000)) *
-                        item.weight)
+                        item.weight
+                        : (item.price ?? 0) * item.weight)
                   ).toFixed(1)}
                   %)
                 </TD>
@@ -539,12 +553,13 @@ export default function GSTInvoice({ data }: { data?: InvoiceData }) {
                               0.916
                             : (data.shopDetails?.goldRatePer10g ?? 0) / 10) *
                         item.weight
-                      : (item?.purity === "18k"
+                      : item.type === "Silver" ? (item?.purity === "18k"
                           ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.75
                           : item?.purity === "22k"
                             ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.916
                             : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000)) *
-                        item.weight) + (item.makingCharge ?? 0)
+                        item.weight
+                        : (item.price ?? 0)) + (item.makingCharge ?? 0)
                   ).toLocaleString("en-IN")}
                 </TD>
               </tr>

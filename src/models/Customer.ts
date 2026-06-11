@@ -125,6 +125,18 @@ const CustomerSchema = new Schema<ICustomer>(
   }
 );
 
+CustomerSchema.index({
+  name: "text",
+});
+
+CustomerSchema.index({
+  phone: 1,
+});
+
+CustomerSchema.index({
+  email: 1,
+});
+
 /* ── Model Export (safe for Next.js hot reload) ────── */
 
 const CustomerModel: Model<ICustomer> =

@@ -14,6 +14,7 @@ import { toCurrency } from "to-words";
 import { InvoiceData } from "@/src/app/billing/page";
 import { hallmarkLogo, Logo } from "@/src/constants/constants";
 import { Font } from "@react-pdf/renderer";
+import { it } from "node:test";
 
 Font.register({
   family: "NotoSans",
@@ -450,6 +451,15 @@ function TaxRow({
 export function EstimateInvoice({ data }: { data: InvoiceData }) {
   const shop = data.shopDetails;
 
+  const title =
+  data?.documentType === "invoice"
+    ? "TAX INVOICE"
+    : data?.documentType ===
+        "credit_note"
+      ? "CREDIT NOTE"
+      : "DEBIT NOTE";
+
+
   // ── Mirror GSTInvoice.tsx GST calculation exactly ──
   let metalValue = 0;
   let makingValue = 0;
@@ -468,12 +478,13 @@ export function EstimateInvoice({ data }: { data: InvoiceData }) {
           ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.75
           : item?.purity === "22k"
           ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.916
-          : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000)
-        )
-        : (item.price ?? 0) / item.weight;
+            : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000)
+        ) : (item.price ?? 0) / item.weight;
+
     metalValue += rate * item.weight;
     makingValue += item.makingCharge ?? 0;
   });
+
   const gstOnMetal = shop?.gstOnMetal ?? 0;
   const gstOnMaking = shop?.gstOnMakingCharge ?? 0;
 
@@ -482,12 +493,22 @@ export function EstimateInvoice({ data }: { data: InvoiceData }) {
 
   // isInterState: GSTInvoice currently hardcodes `if (false)` → always CGST+SGST
   // Keep the same logic; we pass isInterState through InvoiceData if available
-  
+  const isInterState = (data as any).isInterState ?? false;
+
+  let cgst = 0,
+    sgst = 0,
+    igst = 0;
+  if (isInterState) {
+    igst = metalGST + makingGST;
+  } else {
+    cgst = (metalGST + makingGST) / 2;
+    sgst = (metalGST + makingGST) / 2;
+  }
 
   const subTotal = metalValue + makingValue;
   const totalDiscount = ((subTotal * (data?.discount ?? 0)) / 100);
-  //const totalTax = cgst + sgst + igst;
-  const invoiceValue = subTotal - totalDiscount;
+  const totalTax = cgst + sgst + igst;
+  const invoiceValue = subTotal - totalDiscount + totalTax;
   const oldDeduction = data.oldItems?.reduce((s, i) => s + i.price, 0) ?? 0;
   const grandTotal = invoiceValue - oldDeduction;
   const grossWeight = data.items.reduce((s, i) => s + i.weight, 0);
@@ -510,15 +531,15 @@ export function EstimateInvoice({ data }: { data: InvoiceData }) {
         <View style={s.headerRow}>
           {/* Left — logo + shop name */}
           <View style={s.headerLeft}>
-            <View>
-                         <View style={s.logoCircle}>
-                          <Image src={Logo.image} style={s.logoImg} />
-                        </View>
-                        <Image src={hallmarkLogo.image} style={s.hallMarkLogoImg} />
-                       </View>
+           <View>
+             <View style={s.logoCircle}>
+              <Image src={Logo.image} style={s.logoImg} />
+            </View>
+            <Image src={hallmarkLogo.image} style={s.hallMarkLogoImg} />
+           </View>
             <View>
               <Text style={s.shopName}>
-              {shop?.name ?? "SRI LAKKHI JEWELLERS"}
+              {shop?.name ?? "SRI LAKHHI JEWELLERS"}
             </Text>
             <Text style={s.shopTagline}>
               Since 2000
@@ -535,7 +556,9 @@ export function EstimateInvoice({ data }: { data: InvoiceData }) {
               Date: <Text style={s.metaBold}>{data.date}</Text>
             </Text>
             <Text style={s.taxLabel}>ESTIMATE INVOICE</Text>
+            {/* <Text style={s.gstLabel}>GST INVOICE</Text> */}
             <Text style={s.metaLine}>{shop?.address}</Text>
+            <Text style={s.metaLine}>GSTIN: {shop?.gstin}</Text>
             <Text style={s.metaLine}>AC/NO: {shop?.accountNumber}</Text>
             <Text style={s.metaLine}>IFSC Code: {shop?.ifscCode}</Text>
             <Text style={s.metaLine}>Mobile: {shop?.contactNumber}</Text>
@@ -579,7 +602,7 @@ export function EstimateInvoice({ data }: { data: InvoiceData }) {
             <TH width={COL.rate}>Rate{"\n"}(₹/g)</TH>
             <TH width={COL.making}>Making{"\n"}Chg (₹)</TH>
             <TH width={COL.taxable} last>
-             Amt (₹)
+              Taxable{"\n"}Amt (₹)
             </TH>
           </View>
 
@@ -598,9 +621,9 @@ export function EstimateInvoice({ data }: { data: InvoiceData }) {
                   ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.75
                   : item?.purity === "22k"
                   ? ((data.shopDetails?.silverRatePerKg ?? 0) / 1000) * 0.916
-                  : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000)
+                    : ((data.shopDetails?.silverRatePerKg ?? 0) / 1000)
                 ) : (item.price ?? 0) / item.weight;
-            const taxable = rate * item.weight + (item.makingCharge ?? 0) ;
+            const taxable = rate * item.weight + (item.makingCharge ?? 0);
 
             return (
               <View
@@ -684,7 +707,54 @@ export function EstimateInvoice({ data }: { data: InvoiceData }) {
             GST BREAKDOWN TABLE
             Matches the new HTML section exactly
         ══════════════════════════════════════════ */}
-        
+        <View style={s.gstTableWrap}>
+          {/* Head */}
+          <View style={s.gstHeadRow}>
+            {["Description", "Taxable Value", "GST Rate", "GST Amount"].map(
+              (h, i, arr) => (
+                <Text
+                  key={h}
+                  style={[
+                    s.thBase,
+                    { width: Object.values(GSTCOL)[i] },
+                    i === arr.length - 1 ? s.cellLast : {},
+                  ]}
+                >
+                  {h}
+                </Text>
+              ),
+            )}
+          </View>
+
+          {/* Metal row */}
+          <View style={s.gstBodyRow}>
+            <TD width={GSTCOL.desc}>Gold/Silver Value</TD>
+            <TD width={GSTCOL.taxable} align="right">
+              {fmtINR(metalValue)}
+            </TD>
+            <TD width={GSTCOL.rate} align="center">
+              {gstOnMetal}%
+            </TD>
+            <TD width={GSTCOL.amt} align="right" bold last>
+              {fmtINR(metalGST)}
+            </TD>
+          </View>
+
+          {/* Making row */}
+          <View style={s.gstBodyRowAlt}>
+            <TD width={GSTCOL.desc}>Making Charges</TD>
+            <TD width={GSTCOL.taxable} align="right">
+              {fmtINR(makingValue)}
+            </TD>
+            <TD width={GSTCOL.rate} align="center">
+              {gstOnMaking}%
+            </TD>
+            <TD width={GSTCOL.amt} align="right" bold last>
+              {fmtINR(makingGST)}
+            </TD>
+          </View>
+        </View>
+
         {/* ══════════════════════════════════════════
             TOTALS SECTION
         ══════════════════════════════════════════ */}
@@ -764,10 +834,10 @@ export function EstimateInvoice({ data }: { data: InvoiceData }) {
           {/* Right — tax breakdown panel */}
           <View style={s.totalsRight}>
             <TaxRow label="Sub-Total" value={fmtINR(subTotal)} alt />
-            {/* <TaxRow label="CGST (Split GST)" value={fmtINR(cgst)} />
+            <TaxRow label="CGST (Split GST)" value={fmtINR(cgst)} />
             <TaxRow label="SGST (Split GST)" value={fmtINR(sgst)} alt />
             <TaxRow label="IGST (If Applicable)" value={fmtINR(igst)} />
-            <TaxRow label="Total Tax Amt" value={fmtINR(totalTax)} bold alt /> */}
+            <TaxRow label="Total Tax Amt" value={fmtINR(totalTax)} bold alt />
             <TaxRow label="Total Discounts" value={`${fmtINR(totalDiscount)}(${(data?.discount)}%)`} />
             <TaxRow label="Invoice Value" value={fmtINR(invoiceValue)} />
             <TaxRow

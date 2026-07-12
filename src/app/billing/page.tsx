@@ -378,15 +378,47 @@ useEffect(() => {
 
   const handlePrint = async () => {
     if (!data) return;
-    const pdfBlob = await generatePDFBlob(data);
-    const blob = new Blob([pdfBlob], { type: "application/pdf" });
-    const url = URL.createObjectURL(blob);
 
-    const newTab = window.open();
-    if (newTab) {
-      newTab.document.write(`
-    <iframe src="${url}" style="width:100%;height:100%"></iframe>
-  `);
+    try {
+      const blob = await generatePDFBlob(data);
+      const url = URL.createObjectURL(blob);
+
+      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+      if (isMobile) {
+        // Mobile browsers don't reliably support auto-printing PDFs.
+        // Open the PDF so the user can use the browser's Print option.
+        window.open(url, "_blank");
+
+        setTimeout(() => {
+          URL.revokeObjectURL(url);
+        }, 30000);
+
+        return;
+      }
+
+      // Desktop
+      const printWindow = window.open("", "_blank");
+
+      if (!printWindow) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+
+      printWindow.document.write(`
+      <iframe
+              src="${url}"
+              style="width:100%;height:100%;border:none"
+            />
+    `);
+
+      printWindow.document.close();
+
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 30000);
+    } catch (error) {
+      console.error("Print failed:", error);
     }
   };
 
@@ -498,20 +530,44 @@ const handleFinalize = async () => {
         }
       );
 
-      if (res.data.success) {
-        const url = res.data.pdf;
+       if (res.data.success) {
+          const url = res.data.pdf;
 
-        const newTab = window.open();
+           const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-        if (newTab) {
-          newTab.document.write(`
-            <iframe
+      if (isMobile) {
+        // Mobile browsers don't reliably support auto-printing PDFs.
+        // Open the PDF so the user can use the browser's Print option.
+        window.open(url, "_blank");
+
+        setTimeout(() => {
+          URL.revokeObjectURL(url);
+        }, 30000);
+
+        return;
+      }
+
+      // Desktop
+      const printWindow = window.open("", "_blank");
+
+      if (!printWindow) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+
+      printWindow.document.write(`
+      <iframe
               src="${url}"
               style="width:100%;height:100%;border:none"
             />
-          `);
+    `);
+
+      printWindow.document.close();
+
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 30000);
         }
-      }
     }
 
     // =========================
@@ -586,22 +642,34 @@ const handleFinalize = async () => {
         }
       );
 
-      if (res.data.success) {
-        const url =
-          res.data.pdf ||
-          res.data.noteUrl;
+       if (res.data.success) {
+  const url = res.data.pdf || res.data.noteUrl;
 
-        const newTab = window.open();
+  if (!url) return;
 
-        if (newTab && url) {
-          newTab.document.write(`
-            <iframe
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(
+    navigator.userAgent
+  );
+
+  if (isMobile) {
+    // Open the PDF directly in a new tab (or PDF viewer)
+    window.open(url, "_blank");
+  } else {
+    // Desktop: open in a print-friendly window
+    const printWindow = window.open("", "_blank");
+
+    if (printWindow) {
+      printWindow.document.write(`
+        <iframe
               src="${url}"
               style="width:100%;height:100%;border:none"
             />
-          `);
-        }
-      }
+      `);
+
+      printWindow.document.close();
+    }
+  }
+}
     }
   } catch (error: any) {
     console.error(error);
@@ -623,12 +691,40 @@ const handleFinalize = async () => {
 
     const url = URL.createObjectURL(estimateBlob);
 
-    const newTab = window.open();
-    if (newTab) {
-      newTab.document.write(`
-      <iframe src="${url}" style="width:100%;height:100%"></iframe>
+     const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+      if (isMobile) {
+        // Mobile browsers don't reliably support auto-printing PDFs.
+        // Open the PDF so the user can use the browser's Print option.
+        window.open(url, "_blank");
+
+        setTimeout(() => {
+          URL.revokeObjectURL(url);
+        }, 30000);
+
+        return;
+      }
+
+      // Desktop
+      const printWindow = window.open("", "_blank");
+
+      if (!printWindow) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+
+      printWindow.document.write(`
+      <iframe
+              src="${url}"
+              style="width:100%;height:100%;border:none"
+            />
     `);
-    }
+
+      printWindow.document.close();
+
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 30000);
   };
 
   function setCustomer(customer: any) {
@@ -1417,7 +1513,7 @@ const handleFinalize = async () => {
           >
             Live Preview
           </p>
-          <div className="flex gap-5">
+          {/* <div className="flex gap-5">
             <button
               className="flex items-center gap-2 bg-[#C9A84C] hover:bg-[#B8943C] text-[#3D2000] px-5 py-2.5 rounded-md tracking-[0.06em] transition-colors duration-200"
               style={{
@@ -1442,7 +1538,7 @@ const handleFinalize = async () => {
               <Printer size={15} strokeWidth={2} />
               Print PDF
             </button>
-          </div>
+          </div> */}
         </div>
 
         {/* Invoice Card */}

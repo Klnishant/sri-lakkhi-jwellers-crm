@@ -555,7 +555,7 @@ export function EstimateInvoice({ data }: { data: InvoiceData }) {
             <Text style={s.metaLine}>
               Date: <Text style={s.metaBold}>{data.date}</Text>
             </Text>
-            <Text style={s.taxLabel}>ESTIMATE INVOICE</Text>
+            <Text style={s.taxLabel}>QUOTATION</Text>
             {/* <Text style={s.gstLabel}>GST INVOICE</Text> */}
             <Text style={s.metaLine}>{shop?.address}</Text>
             <Text style={s.metaLine}>GSTIN: {shop?.gstin}</Text>

@@ -25,6 +25,7 @@ import axios from "axios";
 import { set } from "mongoose";
 import { json } from "zod";
 import { useRouter } from "next/navigation";
+import SaveProfileConfirmDialog from "./SaveProfileConfirmDialog";
 
 // ── Types ──────────────────────────────────────────────
 type IShop = {
@@ -52,16 +53,16 @@ type UserProfile = {
 
 // ── Mock data ──────────────────────────────────────────
 const INITIAL_PROFILE: UserProfile = {
-  username: "Anjali Sharma",
-  role: "Store Manager",
+  username: "Harsh Raj",
+  role: "owner",
   shop: {
-    name: "Lakhhi Jewellers",
-    gstin: "27AAPFU0939F1ZV",
-    address: "124 Heritage Plaza, Suite 400, Calcutta, WB 700001",
-    contactNumber: "+91 98300 12345",
-    email: "contact@lakhhi.com",
-    accountNumber: "1234567890",
-    ifscCode: "SBIN0001234",
+    name: "Sri Lakhhi Jewellers",
+    gstin: "10ITTPS9853M1ZI",
+    address: "Dargah Road Near Gandhi Chowk Tajpur - 848130",
+    contactNumber: "+91 9631028016",
+    email: "srilakkhijewellers@gmail.com",
+    accountNumber: "9335002100003547",
+    ifscCode: "PUNB0933500",
     goldRatePer10g: "72,450",
     silverRatePerKg: "89,200",
     gstOnMetal:"3",
@@ -182,6 +183,7 @@ export default function ProfileDropdown() {
   const [saved, setSaved] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const [user, setUser] = useState<User | null>(null);
+  const [openConfirmation, setOpenConfirmation] = useState<boolean>(false)
 
   const router = useRouter();
 
@@ -257,6 +259,7 @@ export default function ProfileDropdown() {
       console.error("Failed to save shop details:", error);
     } finally {
       setEditing(false);
+      setOpenConfirmation(false);
     }
   };
 
@@ -433,7 +436,8 @@ export default function ProfileDropdown() {
                         Cancel
                       </button>
                       <button
-                        onClick={saveEdit}
+                        onClick={()=> setOpenConfirmation(true)}
+                        disabled={!user}
                         className="flex items-center gap-1.5 bg-[#6B1A1A] hover:bg-[#521414] text-white px-3 py-1.5 rounded-md transition-colors duration-200"
                         style={{
                           fontFamily: "'Georgia', serif",
@@ -447,6 +451,19 @@ export default function ProfileDropdown() {
                     </div>
                   )}
                 </div>
+
+                {
+                  openConfirmation && (
+                    <SaveProfileConfirmDialog
+                      open={openConfirmation}
+                      onCancel={() => {
+                        setOpenConfirmation(false);
+                        cancelEdit();
+                      }}
+                      onConfirm={saveEdit}
+                    />
+                  )
+                }
 
                 {/* Saved confirmation */}
                 {saved && (

@@ -5,6 +5,7 @@ import Product from "@/src/models/Product";
 import OrderModel from "@/src/models/Order";
 import { uploadPDF } from "@/src/helper/uploadPdf";
 import { addCustomer } from "@/src/lib/billing";
+import mongoose from "mongoose";
 
 export const runtime = "nodejs";
 
@@ -287,18 +288,18 @@ export async function POST(req: Request) {
 
     const operations = products.map((p) => ({
       updateOne: {
-        filter: { _id: p.productId },
+        filter: { _id: new mongoose.Types.ObjectId(p.productId) },
         update: {
           $inc: {
-            stock: -p.quantity,
-            stockQuantity: -p.quantity,
-            stockValue: -p.metalValue,
+            stock: -Number(p.quantity),
+            stockQuantity: -Number(p.quantity),
+            stockValue: -Number(p.metalValue),
           },
         },
       },
     }));
 
-    await Product.bulkWrite(operations);
+    const result = await Product.bulkWrite(operations);
     return new Response(
       JSON.stringify({
         success: true,
